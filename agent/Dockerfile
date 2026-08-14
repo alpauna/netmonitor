@@ -1,12 +1,12 @@
-FROM golang:1.22-alpine AS wireguard-go-build
+FROM golang:1.24-alpine AS wireguard-go-build
 RUN apk add --no-cache git
-RUN go install golang.zx2c4.com/wireguard/wireguard-go@latest
+RUN go install golang.zx2c4.com/wireguard@latest
 
 FROM python:3.12-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
         wireguard-tools iproute2 iptables iperf3 iputils-ping \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=wireguard-go-build /go/bin/wireguard-go /usr/local/bin/wireguard-go
+COPY --from=wireguard-go-build /go/bin/wireguard /usr/local/bin/wireguard-go
 
 WORKDIR /app
 COPY requirements.txt .

@@ -24,6 +24,8 @@ services:
       - NET_ADMIN
     devices:
       - /dev/net/tun
+    sysctls:
+      - net.ipv4.ip_forward=1
     environment:
       NETMONITOR_DATABASE_URL: postgresql+asyncpg://netmonitor:${POSTGRES_PASSWORD:-netmonitor}@postgres:5432/netmonitor
       NETMONITOR_WG_SUBNET_CIDR: ${WG_SUBNET_CIDR:-10.60.0.0/24}
