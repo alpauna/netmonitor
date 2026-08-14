@@ -2,14 +2,14 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
 from app import test_runner
 from app.db import async_session
 from app.models import Agent, AgentStatus
 from app.monitor_sync import push_monitor_config
-from app.schemas import AgentOut, AgentRegister
+from app.schemas import AgentInterfaceUpdate, AgentOut, AgentRegister
 from app.ws_hub import hub
 
 logger = logging.getLogger("netmonitor.agents")
@@ -39,6 +39,24 @@ async def list_agents():
     async with async_session() as session:
         result = await session.execute(select(Agent).order_by(Agent.name))
         return result.scalars().all()
+
+
+@router.patch("/{agent_id}", response_model=AgentOut)
+async def update_agent_interface(agent_id: uuid.UUID, body: AgentInterfaceUpdate):
+    from app.models import Interface
+
+    async with async_session() as session:
+        agent = await session.get(Agent, agent_id)
+        if agent is None:
+            raise HTTPException(status_code=404, detail="agent not found")
+        if body.interface_id is not None:
+            iface = await session.get(Interface, body.interface_id)
+            if iface is None:
+                raise HTTPException(status_code=404, detail="interface not found")
+        agent.interface_id = body.interface_id
+        await session.commit()
+        await session.refresh(agent)
+        return agent
 
 
 async def _set_agent_status(agent_id: uuid.UUID, status: AgentStatus, touch_last_seen: bool) -> None:

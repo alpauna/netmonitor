@@ -5,8 +5,9 @@ import { NewTestView } from "./components/NewTestView";
 import { TestHistoryView } from "./components/TestHistoryView";
 import { PingMonitorsView } from "./components/PingMonitorsView";
 import { VpnPeersView } from "./components/VpnPeersView";
+import { TopologyView } from "./components/TopologyView";
 
-type Tab = "agents" | "new-test" | "history" | "monitors" | "vpn";
+type Tab = "agents" | "new-test" | "history" | "monitors" | "vpn" | "topology";
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "agents", label: "Agents" },
@@ -14,6 +15,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: "history", label: "Test History" },
   { id: "monitors", label: "Ping Monitors" },
   { id: "vpn", label: "VPN Peers" },
+  { id: "topology", label: "Topology" },
 ];
 
 export function App() {
@@ -45,6 +47,7 @@ export function App() {
       {tab === "history" && <TestHistoryView refreshKey={historyRefreshKey} />}
       {tab === "monitors" && <PingMonitorsView />}
       {tab === "vpn" && <VpnPeersView />}
+      {tab === "topology" && <TopologyView />}
     </DashboardSocketProvider>
   );
 }

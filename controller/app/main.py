@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.db import init_db
-from app.routers import agents, dashboard_ws, monitors, tests, vpn
+from app.routers import agents, dashboard_ws, monitors, tests, topology, vpn
 from app.scheduler import reconcile_scheduled_tests, scheduler, sweep_offline_agents
 from app.wireguard import reconcile_peers
 
@@ -44,6 +44,7 @@ app.include_router(agents.ws_router)
 app.include_router(tests.router)
 app.include_router(monitors.router)
 app.include_router(vpn.router)
+app.include_router(topology.router)
 app.include_router(dashboard_ws.router)
 
 

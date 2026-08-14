@@ -1,20 +1,36 @@
 import React, { useEffect, useState } from "react";
-import { api, Agent } from "../api/client";
+import { api, Agent, Device, Interface } from "../api/client";
 import { useDashboardMessages } from "../api/socketContext";
 import { StatusBadge } from "./StatusBadge";
 
 export function AgentsView() {
   const [agents, setAgents] = useState<Agent[]>([]);
+  const [interfaces, setInterfaces] = useState<Interface[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  function reload() {
     api.listAgents().then(setAgents).catch((e) => setError(String(e)));
-  }, []);
+    api.listInterfaces().then(setInterfaces).catch(() => {});
+    api.listDevices().then(setDevices).catch(() => {});
+  }
+
+  useEffect(reload, []);
 
   useDashboardMessages((msg) => {
     if (msg.type !== "agent_status") return;
     setAgents((prev) => prev.map((a) => (a.id === msg.payload.id ? { ...a, status: msg.payload.status } : a)));
   });
+
+  async function linkInterface(agentId: string, interfaceId: string) {
+    const updated = await api.setAgentInterface(agentId, interfaceId || null);
+    setAgents((prev) => prev.map((a) => (a.id === agentId ? updated : a)));
+  }
+
+  function interfaceLabel(iface: Interface): string {
+    const device = devices.find((d) => d.id === iface.device_id);
+    return `${device?.name ?? "?"} / ${iface.name}${iface.alias ? ` (${iface.alias})` : ""}`;
+  }
 
   return (
     <div>
@@ -34,6 +50,7 @@ export function AgentsView() {
                 <th>iperf port</th>
                 <th>Status</th>
                 <th>Last seen</th>
+                <th>Topology interface</th>
               </tr>
             </thead>
             <tbody>
@@ -47,6 +64,16 @@ export function AgentsView() {
                     <StatusBadge status={a.status} />
                   </td>
                   <td>{a.last_seen_at ? new Date(a.last_seen_at).toLocaleString() : "never"}</td>
+                  <td>
+                    <select value={a.interface_id ?? ""} onChange={(e) => linkInterface(a.id, e.target.value)}>
+                      <option value="">Not linked</option>
+                      {interfaces.map((i) => (
+                        <option key={i.id} value={i.id}>
+                          {interfaceLabel(i)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
                 </tr>
               ))}
             </tbody>
