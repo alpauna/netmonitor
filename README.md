@@ -91,6 +91,39 @@ should work on effectively any Docker host.
 5. **VPN Peers** tab — manage WireGuard overlay peers for agents that need
    the tunnel.
 
+## Deploying across a Proxmox cluster
+
+This maps directly onto Proxmox: run the controller in one VM (anywhere —
+management network is fine), and run one agent per VLAN/node pair you want a
+vantage point on, each in its own guest attached to the bridge/VLAN you want
+to measure.
+
+- **Prefer a VM over an LXC container for agents**, if you can spare the
+  resources. WireGuard needs `NET_ADMIN` and `/dev/net/tun`, and a plain VM
+  running Docker gets these for free with no extra config — same as any other
+  Docker host.
+- **If you do use an unprivileged LXC container**, you must explicitly enable
+  nesting and pass through the TUN device, or Docker/WireGuard inside it
+  won't have the capabilities they need:
+  ```
+  # in the container's /etc/pve/lxc/<vmid>.conf on the Proxmox host
+  features: nesting=1,keyctl=1
+  lxc.cgroup2.devices.allow: c 10:200 rwm
+  lxc.mount.entry: /dev/net/tun dev/net/tun none bind,create=file
+  ```
+  Then install Docker inside the container as usual.
+- **VLAN attachment**: to have an agent actually sit "in" a given VLAN (for
+  the direct-routing case, not the WireGuard overlay case), attach the
+  VM/LXC's network interface to the right Proxmox bridge with that VLAN tag
+  set on the interface (or on the bridge port), the same as you would for any
+  other guest that needs to live on that VLAN. The agent container inside
+  then either uses `network_mode: host` (VM) or the container's own interface
+  (LXC) to inherit that VLAN-tagged address.
+- Agents on VLANs you've deliberately firewalled off from the rest of the
+  cluster are exactly the case the WireGuard overlay (VPN Peers tab) is for —
+  no Proxmox-side routing changes needed, just outbound UDP to the
+  controller's WireGuard port.
+
 ## Repo layout
 
 ```
