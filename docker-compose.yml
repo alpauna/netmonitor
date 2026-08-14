@@ -1,0 +1,50 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: netmonitor
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-netmonitor}
+      POSTGRES_DB: netmonitor
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netmonitor"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  controller:
+    build: ./controller
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    environment:
+      NETMONITOR_DATABASE_URL: postgresql+asyncpg://netmonitor:${POSTGRES_PASSWORD:-netmonitor}@postgres:5432/netmonitor
+      NETMONITOR_WG_SUBNET_CIDR: ${WG_SUBNET_CIDR:-10.60.0.0/24}
+      NETMONITOR_WG_LISTEN_PORT: ${WG_LISTEN_PORT:-51820}
+      # Must be reachable from wherever you deploy agents -- host:port of this
+      # machine's WireGuard endpoint (public IP/DDNS name, not a docker-internal address).
+      NETMONITOR_WG_SERVER_ENDPOINT: ${WG_SERVER_ENDPOINT:-CHANGE_ME:51820}
+    volumes:
+      - wg_data:/data/wg
+    ports:
+      - "8000:8000"
+      - "${WG_LISTEN_PORT:-51820}:51820/udp"
+
+  dashboard:
+    build: ./dashboard
+    restart: unless-stopped
+    depends_on:
+      - controller
+    ports:
+      - "80:80"
+
+volumes:
+  postgres_data:
+  wg_data:

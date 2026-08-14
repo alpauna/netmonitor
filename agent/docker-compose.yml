@@ -1,0 +1,32 @@
+# Standalone compose file to drop onto any Docker host, in any VLAN, to
+# deploy a NetMonitor agent there. Copy this directory (or just this file +
+# Dockerfile + agent.py + requirements.txt + wg-up.sh) to the target host.
+#
+# Fill in .env alongside this file (see .env.example) before running:
+#   docker compose up -d --build
+services:
+  agent:
+    build: .
+    restart: unless-stopped
+    # Only needed if this agent is NOT using the WireGuard overlay (i.e. all
+    # WG_* vars below are left empty) and this VLAN can already route directly
+    # to the controller and other agents -- uncomment to get a real IP on the
+    # VLAN's own subnet instead of a bridged/NATed docker address.
+    # network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - /dev/net/tun
+    environment:
+      CONTROLLER_URL: ${CONTROLLER_URL}
+      AGENT_NAME: ${AGENT_NAME}
+      AGENT_VLAN_LABEL: ${AGENT_VLAN_LABEL:-}
+      IPERF_PORT: ${IPERF_PORT:-5201}
+      # From the controller's dashboard -> VPN Peers -> "view config" for this agent.
+      # Leave all four WG_* vars unset if this agent can already reach the
+      # controller and other agents directly (no VPN needed for this VLAN).
+      WG_PRIVATE_KEY: ${WG_PRIVATE_KEY:-}
+      WG_ADDRESS: ${WG_ADDRESS:-}
+      WG_SERVER_PUBLIC_KEY: ${WG_SERVER_PUBLIC_KEY:-}
+      WG_SERVER_ENDPOINT: ${WG_SERVER_ENDPOINT:-}
+      WG_ALLOWED_IPS: ${WG_ALLOWED_IPS:-}
