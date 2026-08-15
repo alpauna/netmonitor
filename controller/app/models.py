@@ -32,6 +32,7 @@ class Agent(Base):
     interface_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("interfaces.id", ondelete="SET NULL"), nullable=True
     )
+    capabilities: Mapped[list[str]] = mapped_column(JSON, default=list)
 
     interface: Mapped["Interface | None"] = relationship()
 
@@ -139,6 +140,8 @@ class Device(Base):
     management_ip: Mapped[str | None] = mapped_column(String, nullable=True)
     notes: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow)
+    required_capability: Mapped[str | None] = mapped_column(String, nullable=True)
+    credentials: Mapped[dict | None] = mapped_column(JSON, nullable=True)
 
     interfaces: Mapped[list["Interface"]] = relationship(back_populates="device", cascade="all, delete-orphan")
 
@@ -209,3 +212,20 @@ class Link(Base):
 
     interface_a: Mapped["Interface"] = relationship(foreign_keys=[interface_a_id])
     interface_b: Mapped["Interface"] = relationship(foreign_keys=[interface_b_id])
+
+
+class DeviceQueryStatus(str, enum.Enum):
+    ok = "ok"
+    error = "error"
+
+
+class DeviceQueryResult(Base):
+    __tablename__ = "device_query_results"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=_uuid)
+    device_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("devices.id", ondelete="CASCADE"))
+    operation: Mapped[str] = mapped_column(String)
+    status: Mapped[DeviceQueryStatus] = mapped_column(Enum(DeviceQueryStatus))
+    result: Mapped[dict | list | None] = mapped_column(JSON, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(String, nullable=True)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=datetime.utcnow, index=True)

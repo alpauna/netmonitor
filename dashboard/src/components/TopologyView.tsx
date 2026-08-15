@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { api, Device, DeviceKind, Interface, InterfaceVlanMode, TopologyLink, Vlan } from "../api/client";
+import { api, Device, DeviceKind, DeviceQueryResult, Interface, InterfaceVlanMode, TopologyLink, Vlan } from "../api/client";
 
 type SubTab = "devices" | "vlans" | "links";
 
@@ -175,6 +175,99 @@ function AttachVlanControl({ vlans, onAttach }: { vlans: Vlan[]; onAttach: (vlan
   );
 }
 
+function DeviceQueryPanel({ device }: { device: Device }) {
+  const [credUser, setCredUser] = useState("");
+  const [credPassword, setCredPassword] = useState("");
+  const [operation, setOperation] = useState("get_vlans");
+  const [results, setResults] = useState<DeviceQueryResult[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function reloadResults() {
+    api.listDeviceQueryResults(device.id).then(setResults).catch((e) => setError(String(e)));
+  }
+
+  useEffect(reloadResults, [device.id]);
+
+  async function saveCredentials(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await api.setDeviceCredentials(device.id, { ssh_user: credUser || "admin", ssh_password: credPassword });
+      setCredPassword("");
+    } catch (e) {
+      setError(String(e));
+    }
+  }
+
+  async function runQuery() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.queryDevice(device.id, operation);
+      // results arrive over the agent's WS round-trip -- poll briefly rather
+      // than assuming a fixed delay.
+      for (let i = 0; i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const latest = await api.listDeviceQueryResults(device.id);
+        if (latest[0] && new Date(latest[0].recorded_at).getTime() > Date.now() - 15000) {
+          setResults(latest);
+          break;
+        }
+      }
+      reloadResults();
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div style={{ marginTop: 16, paddingTop: 16, borderTop: "1px solid var(--gridline)" }}>
+      <h2>Query ({device.required_capability})</h2>
+      {error && <div className="error-banner">{error}</div>}
+      <form onSubmit={saveCredentials} style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "flex-end", marginBottom: 12 }}>
+        <label style={{ minWidth: 120 }}>
+          Username
+          <input value={credUser} onChange={(e) => setCredUser(e.target.value)} placeholder="admin" />
+        </label>
+        <label style={{ minWidth: 160 }}>
+          Password
+          <input type="password" value={credPassword} onChange={(e) => setCredPassword(e.target.value)} placeholder="write-only" />
+        </label>
+        <button className="ghost" type="submit">
+          Set credentials
+        </button>
+      </form>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 12 }}>
+        <select value={operation} onChange={(e) => setOperation(e.target.value)}>
+          <option value="get_system_info">get_system_info</option>
+          <option value="get_vlans">get_vlans</option>
+          <option value="get_interfaces">get_interfaces</option>
+        </select>
+        <button className="primary" onClick={runQuery} disabled={busy}>
+          {busy ? "Querying…" : "Query now"}
+        </button>
+      </div>
+      {results.length === 0 ? (
+        <div className="empty">No query results yet.</div>
+      ) : (
+        <div>
+          {results.map((r) => (
+            <div key={r.id} className="card">
+              <div style={{ fontSize: 13, color: "var(--text-secondary)", marginBottom: 6 }}>
+                {r.operation} — <span style={{ color: r.status === "ok" ? "var(--status-good)" : "var(--status-critical)" }}>{r.status}</span> — {new Date(r.recorded_at).toLocaleString()}
+              </div>
+              {r.error_message && <div className="error-banner">{r.error_message}</div>}
+              {r.result != null && <pre className="config-block">{JSON.stringify(r.result, null, 2)}</pre>}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -182,6 +275,7 @@ function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
   const [kind, setKind] = useState<DeviceKind>("server");
   const [managementIp, setManagementIp] = useState("");
   const [notes, setNotes] = useState("");
+  const [requiredCapability, setRequiredCapability] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   function reload() {
@@ -194,10 +288,17 @@ function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
     e.preventDefault();
     if (!name.trim()) return;
     try {
-      await api.createDevice({ name: name.trim(), kind, management_ip: managementIp.trim() || null, notes: notes.trim() || null });
+      await api.createDevice({
+        name: name.trim(),
+        kind,
+        management_ip: managementIp.trim() || null,
+        notes: notes.trim() || null,
+        required_capability: requiredCapability.trim() || null,
+      });
       setName("");
       setManagementIp("");
       setNotes("");
+      setRequiredCapability("");
       reload();
     } catch (e) {
       setError(String(e));
@@ -237,6 +338,14 @@ function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
             Notes
             <input value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="optional" />
           </label>
+          <label style={{ minWidth: 160 }}>
+            Required capability
+            <input
+              value={requiredCapability}
+              onChange={(e) => setRequiredCapability(e.target.value)}
+              placeholder="e.g. tplink_cli"
+            />
+          </label>
           <button className="primary" type="submit">
             Add device
           </button>
@@ -253,6 +362,7 @@ function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
                 <th>Name</th>
                 <th>Kind</th>
                 <th>Management IP</th>
+                <th>Capability</th>
                 <th>Notes</th>
                 <th></th>
               </tr>
@@ -264,6 +374,7 @@ function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
                     <td>{expanded === d.id ? "▾ " : "▸ "}{d.name}</td>
                     <td>{d.kind}</td>
                     <td>{d.management_ip || "—"}</td>
+                    <td>{d.required_capability || "—"}</td>
                     <td>{d.notes || "—"}</td>
                     <td>
                       <button
@@ -279,8 +390,9 @@ function DevicesPanel({ vlans }: { vlans: Vlan[] }) {
                   </tr>
                   {expanded === d.id && (
                     <tr>
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <InterfacesPanel device={d} vlans={vlans} />
+                        {d.required_capability && <DeviceQueryPanel device={d} />}
                       </td>
                     </tr>
                   )}

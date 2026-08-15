@@ -50,6 +50,7 @@ export function AgentsView() {
                 <th>iperf port</th>
                 <th>Status</th>
                 <th>Last seen</th>
+                <th>Capabilities</th>
                 <th>Topology interface</th>
               </tr>
             </thead>
@@ -64,6 +65,7 @@ export function AgentsView() {
                     <StatusBadge status={a.status} />
                   </td>
                   <td>{a.last_seen_at ? new Date(a.last_seen_at).toLocaleString() : "never"}</td>
+                  <td>{a.capabilities.length > 0 ? a.capabilities.join(", ") : "—"}</td>
                   <td>
                     <select value={a.interface_id ?? ""} onChange={(e) => linkInterface(a.id, e.target.value)}>
                       <option value="">Not linked</option>

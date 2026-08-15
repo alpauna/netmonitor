@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy import select
 
-from app import test_runner
+from app import device_query, test_runner
 from app.db import async_session
 from app.models import Agent, AgentStatus
 from app.monitor_sync import push_monitor_config
@@ -29,6 +29,7 @@ async def register_agent(body: AgentRegister):
         agent.vlan_label = body.vlan_label
         agent.ip_address = body.ip_address
         agent.iperf_port = body.iperf_port
+        agent.capabilities = body.capabilities
         await session.commit()
         await session.refresh(agent)
         return agent
@@ -104,6 +105,8 @@ async def agent_ws(websocket: WebSocket, agent_id: uuid.UUID):
                 await test_runner.handle_result(payload)
             elif msg_type == "ping_result":
                 await _store_ping_result(agent_id, payload)
+            elif msg_type == "device_query_result":
+                await device_query.handle_result(payload)
             else:
                 logger.warning("agent %s sent unknown message type %s", agent_id, msg_type)
     except WebSocketDisconnect:

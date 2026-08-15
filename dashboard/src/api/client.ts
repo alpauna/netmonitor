@@ -9,6 +9,7 @@ export interface Agent {
   status: AgentStatus;
   last_seen_at: string | null;
   interface_id: string | null;
+  capabilities: string[];
 }
 
 export interface ThroughputInterval {
@@ -80,6 +81,16 @@ export interface Device {
   management_ip: string | null;
   notes: string | null;
   created_at: string;
+  required_capability: string | null;
+}
+
+export interface DeviceQueryResult {
+  id: string;
+  operation: string;
+  status: "ok" | "error";
+  result: unknown;
+  error_message: string | null;
+  recorded_at: string;
 }
 
 export type InterfaceVlanMode = "access" | "tagged" | "native";
@@ -180,9 +191,22 @@ export const api = {
     request<Agent>(`/api/agents/${id}`, { method: "PATCH", body: JSON.stringify({ interface_id }) }),
 
   listDevices: () => request<Device[]>("/api/topology/devices"),
-  createDevice: (body: { name: string; kind: DeviceKind; management_ip?: string | null; notes?: string | null }) =>
-    request<Device>("/api/topology/devices", { method: "POST", body: JSON.stringify(body) }),
+  createDevice: (body: {
+    name: string;
+    kind: DeviceKind;
+    management_ip?: string | null;
+    notes?: string | null;
+    required_capability?: string | null;
+  }) => request<Device>("/api/topology/devices", { method: "POST", body: JSON.stringify(body) }),
   deleteDevice: (id: string) => request<void>(`/api/topology/devices/${id}`, { method: "DELETE" }),
+  setDeviceCredentials: (id: string, credentials: Record<string, string>) =>
+    request<void>(`/api/topology/devices/${id}/credentials`, { method: "PUT", body: JSON.stringify({ credentials }) }),
+  queryDevice: (id: string, operation: string) =>
+    request<void>(`/api/topology/devices/${id}/query`, { method: "POST", body: JSON.stringify({ operation }) }),
+  listDeviceQueryResults: (id: string, operation?: string) =>
+    request<DeviceQueryResult[]>(
+      `/api/topology/devices/${id}/query-results${operation ? `?operation=${operation}` : ""}`
+    ),
 
   listInterfaces: (deviceId?: string) =>
     request<Interface[]>(`/api/topology/interfaces${deviceId ? `?device_id=${deviceId}` : ""}`),

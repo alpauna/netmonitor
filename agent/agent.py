@@ -198,6 +198,7 @@ async def register() -> str:
                 "vlan_label": AGENT_VLAN_LABEL,
                 "ip_address": AGENT_IP_ADDRESS,
                 "iperf_port": IPERF_PORT,
+                "capabilities": ["throughput", "ping"],
             },
             timeout=10,
         )

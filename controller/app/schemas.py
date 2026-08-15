@@ -3,7 +3,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict
 
-from app.models import AgentStatus, DeviceKind, InterfaceVlanMode, TestProtocol, TestStatus
+from app.models import AgentStatus, DeviceKind, DeviceQueryStatus, InterfaceVlanMode, TestProtocol, TestStatus
 
 
 class AgentRegister(BaseModel):
@@ -11,6 +11,7 @@ class AgentRegister(BaseModel):
     vlan_label: str = ""
     ip_address: str
     iperf_port: int = 5201
+    capabilities: list[str] = []
 
 
 class AgentOut(BaseModel):
@@ -24,6 +25,7 @@ class AgentOut(BaseModel):
     status: AgentStatus
     last_seen_at: datetime | None
     interface_id: uuid.UUID | None
+    capabilities: list[str]
 
 
 class AgentInterfaceUpdate(BaseModel):
@@ -131,6 +133,7 @@ class DeviceCreate(BaseModel):
     kind: DeviceKind = DeviceKind.server
     management_ip: str | None = None
     notes: str | None = None
+    required_capability: str | None = None
 
 
 class DeviceUpdate(BaseModel):
@@ -138,6 +141,7 @@ class DeviceUpdate(BaseModel):
     kind: DeviceKind | None = None
     management_ip: str | None = None
     notes: str | None = None
+    required_capability: str | None = None
 
 
 class DeviceOut(BaseModel):
@@ -149,6 +153,33 @@ class DeviceOut(BaseModel):
     management_ip: str | None
     notes: str | None
     created_at: datetime
+    required_capability: str | None
+    # deliberately no `credentials` field -- never returned by a plain device read
+
+
+class DeviceCredentialsUpdate(BaseModel):
+    credentials: dict
+
+
+class DeviceCredentialsOut(BaseModel):
+    required_capability: str | None
+    management_ip: str | None
+    credentials: dict | None
+
+
+class DeviceQueryCreate(BaseModel):
+    operation: str
+
+
+class DeviceQueryResultOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    operation: str
+    status: DeviceQueryStatus
+    result: dict | list | None
+    error_message: str | None
+    recorded_at: datetime
 
 
 class AgentSummaryOut(BaseModel):

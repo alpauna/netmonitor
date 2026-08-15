@@ -1,14 +1,19 @@
+import asyncio
 import uuid
 
 from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from app import device_query
 from app.db import async_session
-from app.models import Device, Interface, InterfaceVlan, Link, Vlan
+from app.models import Device, DeviceQueryResult, Interface, InterfaceVlan, Link, Vlan
 from app.schemas import (
     DeviceCreate,
+    DeviceCredentialsUpdate,
     DeviceOut,
+    DeviceQueryCreate,
+    DeviceQueryResultOut,
     DeviceUpdate,
     InterfaceCreate,
     InterfaceOut,
@@ -24,6 +29,18 @@ from app.schemas import (
 )
 
 router = APIRouter(prefix="/api/topology", tags=["topology"])
+
+# asyncio only holds a weak reference to a task -- without keeping our own
+# strong reference here, a fire-and-forget task can be garbage-collected
+# mid-run. See https://docs.python.org/3/library/asyncio-task.html#asyncio.create_task
+_background_tasks: set[asyncio.Task] = set()
+
+
+def _run_in_background(coro) -> None:
+    task = asyncio.create_task(coro)
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
 
 _INTERFACE_LOAD_OPTS = (
     selectinload(Interface.vlan_links).selectinload(InterfaceVlan.vlan),
@@ -91,6 +108,36 @@ async def delete_device(device_id: uuid.UUID):
             raise HTTPException(status_code=404, detail="device not found")
         await session.delete(device)
         await session.commit()
+
+
+@router.put("/devices/{device_id}/credentials", status_code=204)
+async def set_device_credentials(device_id: uuid.UUID, body: DeviceCredentialsUpdate):
+    async with async_session() as session:
+        device = await session.get(Device, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="device not found")
+        device.credentials = body.credentials
+        await session.commit()
+
+
+@router.post("/devices/{device_id}/query", status_code=202)
+async def query_device(device_id: uuid.UUID, body: DeviceQueryCreate):
+    async with async_session() as session:
+        device = await session.get(Device, device_id)
+        if device is None:
+            raise HTTPException(status_code=404, detail="device not found")
+    _run_in_background(device_query.run_query(device_id, body.operation))
+
+
+@router.get("/devices/{device_id}/query-results", response_model=list[DeviceQueryResultOut])
+async def list_device_query_results(device_id: uuid.UUID, operation: str | None = None, limit: int = 50):
+    async with async_session() as session:
+        query = select(DeviceQueryResult).where(DeviceQueryResult.device_id == device_id)
+        if operation is not None:
+            query = query.where(DeviceQueryResult.operation == operation)
+        query = query.order_by(DeviceQueryResult.recorded_at.desc()).limit(limit)
+        result = await session.execute(query)
+        return result.scalars().all()
 
 
 # -- interfaces --
