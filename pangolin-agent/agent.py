@@ -67,9 +67,42 @@ async def _get_service_status(target_ip: str, user: str, private_key: str) -> di
     return {name: statuses.get(name, "not running") for name in _STACK_CONTAINERS}
 
 
+async def _get_sites(target_ip: str, user: str, private_key: str, api_key: str, org_id: str) -> list:
+    """Calls Pangolin's own integration API rather than SSHing for this one --
+    it runs on a separate internal port (3003 by default, server.integration_port
+    in config.yml) not reachable from outside the VM, so we reach it via
+    `docker exec` over the same SSH connection used for the other operations.
+    Route is /v1/org/{orgId}/sites, NOT /api/v1/org/... (that path requires a
+    browser session, not an API key -- see verifyApiKey vs
+    verifySessionUserMiddleware in Pangolin's own source)."""
+    if not api_key:
+        raise RuntimeError("credentials missing pangolin_api_key")
+    out = await _run_ssh(
+        target_ip,
+        user,
+        private_key,
+        f"sudo -n docker exec pangolin curl -sS -m 8 http://localhost:3003/v1/org/{org_id}/sites "
+        f"-H 'Authorization: Bearer {api_key}'",
+    )
+    data = json.loads(out)
+    if not data.get("success"):
+        raise RuntimeError(data.get("message", "Pangolin API request failed"))
+    return [
+        {
+            "name": site.get("name"),
+            "online": site.get("online"),
+            "type": site.get("type"),
+            "subnet": site.get("subnet"),
+            "resourceCount": site.get("resourceCount"),
+        }
+        for site in data["data"]["sites"]
+    ]
+
+
 _OPERATIONS = {
     "get_system_info": _get_system_info,
     "get_service_status": _get_service_status,
+    "get_sites": _get_sites,
 }
 
 
@@ -93,7 +126,12 @@ async def handle_query_device(payload: dict) -> dict:
         return {**response, "status": "error", "error_message": "credentials missing ssh_private_key"}
 
     try:
-        result = await handler(target_ip, user, private_key)
+        if operation == "get_sites":
+            result = await handler(
+                target_ip, user, private_key, credentials.get("pangolin_api_key"), credentials.get("org_id", "home")
+            )
+        else:
+            result = await handler(target_ip, user, private_key)
         return {**response, "status": "ok", "result": result}
     except Exception as e:
         logger.exception("query_device failed for %s op=%s", target_ip, operation)
